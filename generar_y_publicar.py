@@ -192,7 +192,16 @@ def main():
         except Exception as e:
             print("Aviso SIDCO:", e)
     else:
-        print("Aviso SIDCO: falta sidco_credenciales.json o sidco_extractor.py")
+        print(
+            "Aviso SIDCO ->",
+            "SIDCO_EXTRACTOR_AVAILABLE:", SIDCO_EXTRACTOR_AVAILABLE,
+            "| existe sidco_credenciales.json:", os.path.exists("sidco_credenciales.json"),
+        )
+        if not SIDCO_EXTRACTOR_AVAILABLE:
+            try:
+                import sidco_extractor
+            except Exception as e_imp:
+                print("Error real importando sidco_extractor:", repr(e_imp))
 
     conclusion_html = _construir_conclusion_html(bloques_dmc, bloques_br, bloques_windy, bloques_sapif, bloques_sidco)
 
