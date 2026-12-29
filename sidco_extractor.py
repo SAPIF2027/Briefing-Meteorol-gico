@@ -7,8 +7,9 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 
-CRED_FILE = Path(r"C:\Briefing_Meteo\sidco_credenciales.json")
-DEBUG_DIR = Path(r"C:\Briefing_Meteo\debug_sidco")
+BASE_DIR = Path(__file__).resolve().parent
+CRED_FILE = BASE_DIR / "sidco_credenciales.json"
+DEBUG_DIR = BASE_DIR / "debug_sidco"
 DEBUG_DIR.mkdir(parents=True, exist_ok=True)
 
 CARPETA_PDFS = Path.home() / "Briefings_Meteorologicos_Respaldo" / "PDFs_SIDCO"
@@ -255,7 +256,7 @@ def sincronizar_sidco_semana(dias_atras=7, progress_callback=None):
 
     reportar(3, "Verificando credenciales locales...")
     if not CRED_FILE.exists():
-        raise FileNotFoundError("Falta C:\\Briefing_Meteo\\sidco_credenciales.json con tu usuario y password.")
+        raise FileNotFoundError(f"Falta {CRED_FILE} con tu usuario y password.")
 
     creds = json.loads(CRED_FILE.read_text(encoding="utf-8"))
     usuario = creds.get("usuario", "").strip()
