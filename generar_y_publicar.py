@@ -1,16 +1,28 @@
 import os
 import datetime
-import json
-from briefing_server import (
-    CONFIG, SHARED_CSS, APREL_LOGO_LEFT_URI, APREL_LOGO_RIGHT_URI, CREATOR_MARK_URI,
-    REPORTE_ARCHIVO_HTML, MAP_SHOTS, urls_paso2_del_dia, info_semana_iso,
-    extraer_alertas_y_sinoptica_dmc, analizar_boton_rojo_conaf,
-    analizar_dinamica_vientos_chile, analizar_mapas_sapif,
-    get_gdrive_service, obtener_o_crear_carpeta_fecha_drive, subir_contenido_drive_temporal
-)
 from flask import Flask, render_template_string
 
+from briefing_server import (
+    CONFIG,
+    SHARED_CSS,
+    APREL_LOGO_LEFT_URI,
+    APREL_LOGO_RIGHT_URI,
+    CREATOR_MARK_URI,
+    REPORTE_ARCHIVO_HTML,
+    MAP_SHOTS,
+    urls_paso2_del_dia,
+    info_semana_iso,
+    extraer_alertas_y_sinoptica_dmc,
+    analizar_boton_rojo_conaf,
+    analizar_dinamica_vientos_chile,
+    analizar_mapas_sapif,
+    get_gdrive_service,
+    obtener_o_crear_carpeta_fecha_drive,
+    subir_contenido_drive_temporal,
+)
+
 app = Flask(__name__)
+
 
 def main():
     hoy = datetime.date.today()
@@ -39,6 +51,15 @@ def main():
         "bloques_sapif": bloques_sapif,
         "incendios_lista": [],
         "bloques_sidco": [],
+        "resumen_sidco_texto": "",
+        "conclusion_nota": "",
+        "conclusion_resumen": {
+            "cSectores": sectores_corto or "Sin sectores críticos procesados.",
+            "cIgnicion": f"Foco principal: {sectores_corto}" if sectores_corto else "Sin focos críticos destacados hoy.",
+            "cComportamiento": "Revisar pestaña 03 (Windy) y 04 (SAPIF) para el detalle operativo del día.",
+            "cContexto": "Sin datos SIDCO / GEPRIF sincronizados aún.",
+        },
+        "conclusion_html": "",
     }
 
     with app.app_context():
@@ -73,6 +94,7 @@ def main():
             print("Respaldo en Drive:", link or err_up)
         else:
             print("Aviso Drive:", err)
+
 
 if __name__ == "__main__":
     main()
