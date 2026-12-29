@@ -26,14 +26,18 @@ jobs:
           playwright install chromium
           playwright install-deps chromium
 
-      - name: Restaurar secretos (Gemini y Google Drive)
+      - name: Restaurar secretos (Gemini, Google Drive y SIDCO)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GDRIVE_CREDENTIALS_JSON: ${{ secrets.GDRIVE_CREDENTIALS_JSON }}
           GDRIVE_TOKEN_JSON: ${{ secrets.GDRIVE_TOKEN_JSON }}
+          SIDCO_CREDENCIALES_JSON: ${{ secrets.SIDCO_CREDENCIALES_JSON }}
         run: |
           echo -n "$GDRIVE_CREDENTIALS_JSON" > credentials.json
           echo -n "$GDRIVE_TOKEN_JSON" > token.json
+          if [ -n "$SIDCO_CREDENCIALES_JSON" ]; then
+            echo -n "$SIDCO_CREDENCIALES_JSON" > sidco_credenciales.json
+          fi
 
       - name: Generar index.html y subir a Drive
         env:
@@ -41,7 +45,7 @@ jobs:
         run: python generar_y_publicar.py
 
       - name: Limpiar credenciales antes de publicar
-        run: rm -f credentials.json token.json
+        run: rm -f credentials.json token.json sidco_credenciales.json
 
       - name: Publicar en GitHub Pages
         run: |
