@@ -1,0 +1,51 @@
+name: Actualizar Briefing SAPIF Diario
+
+on:
+  schedule:
+    # 10:30 UTC = 07:30 AM hora de Chile (verano)
+    - cron: '30 10 * * *'
+  workflow_dispatch: # Permite ejecutarlo manualmente con un botón
+
+permissions:
+  contents: write
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias y Chromium
+        run: |
+          pip install -r requirements.txt
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Restaurar secretos (Gemini y Google Drive)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GDRIVE_CREDENTIALS_JSON: ${{ secrets.GDRIVE_CREDENTIALS_JSON }}
+          GDRIVE_TOKEN_JSON: ${{ secrets.GDRIVE_TOKEN_JSON }}
+        run: |
+          echo -n "$GDRIVE_CREDENTIALS_JSON" > credentials.json
+          echo -n "$GDRIVE_TOKEN_JSON" > token.json
+
+      - name: Generar index.html y subir a Drive
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python generar_y_publicar.py
+
+      - name: Limpiar credenciales antes de publicar
+        run: rm -f credentials.json token.json
+
+      - name: Publicar en GitHub Pages
+        run: |
+          git config user.name "Briefing Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add index.html
+          git diff --cached --quiet || (git commit -m "Actualización automática $(date +%Y-%m-%d)" && git push)
