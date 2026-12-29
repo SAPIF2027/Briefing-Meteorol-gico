@@ -41,40 +41,43 @@ def parsear_fecha_sidco(texto_fecha):
 
 
 def extraer_comportamiento_r22(html_ficha):
-    """Extrae los indicadores clave del último R22 (Velocidad, Intensidad, Llama y Combustible)."""
+    """Extrae los indicadores clave del último R22/R22A/R22B que contenga detalle de propagación."""
     soup = BeautifulSoup(html_ficha, "html.parser")
     texto_completo = soup.get_text("\n")
 
     bloques_r22 = re.findall(
-        r"(R22[AB]?[\s\S]{0,2800}?(?=R22[AB]?|\Z))",
+        r"(R22[AB]?[\s\S]{0,3500}?(?=R22[AB]?\b|\Z))",
         texto_completo,
         flags=re.IGNORECASE
     )
     if not bloques_r22:
         return "Sin reporte R22"
 
-    ultimo = bloques_r22[-1]
-
-    def buscar_campo(patron):
-        m = re.search(patron, ultimo, flags=re.IGNORECASE)
+    def buscar_campo(bloque, patron):
+        m = re.search(patron, bloque, flags=re.IGNORECASE)
         return m.group(1).strip().capitalize() if m else ""
 
-    vel = buscar_campo(r"VELOCIDAD DE PROPAGACI[ÓO]N:\s*([^\n]+)")
-    inten = buscar_campo(r"INTENSIDAD DEL FRENTE:\s*([^\n]+)")
-    llama = buscar_campo(r"LONGITUD DE LLAMA:\s*([^\n]+)")
-    comb = buscar_campo(r"COMBUSTIBLE INICIAL:\s*([^\n]+)")
+    # Recorrer de atrás hacia adelante y devolver el último bloque que SÍ tenga datos
+    for bloque in reversed(bloques_r22):
+        vel = buscar_campo(bloque, r"VELOCIDAD DE PROPAGACI[ÓO]N:\s*([^\n]+)")
+        inten = buscar_campo(bloque, r"INTENSIDAD DEL FRENTE:\s*([^\n]+)")
+        llama = buscar_campo(bloque, r"LONGITUD DE LLAMA:\s*([^\n]+)")
+        comb = buscar_campo(bloque, r"COMBUSTIBLE INICIAL:\s*([^\n]+)")
 
-    partes = []
-    if vel:
-        partes.append(f"Vel: {vel}")
-    if inten:
-        partes.append(f"Int: {inten}")
-    if llama:
-        partes.append(f"Llama: {llama}")
-    if comb:
-        partes.append(f"Comb: {comb}")
+        partes = []
+        if vel:
+            partes.append(f"Vel: {vel}")
+        if inten:
+            partes.append(f"Int: {inten}")
+        if llama:
+            partes.append(f"Llama: {llama}")
+        if comb:
+            partes.append(f"Comb: {comb}")
 
-    return " | ".join(partes) if partes else "R22 sin detalle de propagación"
+        if partes:
+            return " | ".join(partes)
+
+    return "R22 sin detalle de propagación"
 
 
 def normalizar_url_sidco(href):
@@ -94,9 +97,21 @@ def leer_ficha_por_url(context, href):
     pag = None
     try:
         pag = context.new_page()
-        pag.goto(url_abs, timeout=12000)
+        pag.goto(url_abs, timeout=15000)
         pag.wait_for_load_state("domcontentloaded")
-        pag.wait_for_timeout(400)
+        pag.wait_for_timeout(500)
+
+        # Hacer clic en la pestaña "Bitácora" si existe antes de leer el contenido
+        try:
+            tab_bitacora = pag.locator(
+                "a:has-text('Bitácora'), button:has-text('Bitácora'), li:has-text('Bitácora')"
+            ).first
+            if tab_bitacora.count() > 0:
+                tab_bitacora.click(timeout=3000)
+                pag.wait_for_timeout(700)
+        except Exception:
+            pass
+
         return extraer_comportamiento_r22(pag.content())
     except Exception:
         return "No disponible"
