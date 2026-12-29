@@ -2556,22 +2556,29 @@ JS_PIXEL_ANALYZER = """async (imgDataUrl) => {
         { macro: 'Austral', nombre: 'Austral', r0: 0.88, r1: 1.00 }
     ];
     const fajasNombre = ['Costa', 'Cord. Costa', 'Valle', 'Precordillera', 'Cordillera'];
-    function clasificarPixel(r, g, b) {
+    function clasificarPixel(r, g, b, modo) {
         // Descartar terreno café/tierra de los Andes (evita falsos naranjos/rojos en DC)
         if (r > 110 && g > 85 && b > 55 && (r - b) < 85 && Math.abs(r - g) < 35) return null;
-        // Rojo SAPIF (DC Muy alto / CL >1500m)
+        if (modo === 'DC') {
+            // Escala oficial Drought Code (GWIS): 6 niveles
+            if (b > r + 20 && g > r + 15) return 'verde';          // Bajo (<256.1) celeste/verde-azulado
+            if (r < 60 && g < 60 && b < 60) return 'negro';        // Muy extremo (>749.4)
+            if (r < 140 && g < 45 && b < 45) return 'burdeo';      // Extremo (500.5-749.4)
+            if (r > 180 && g < 85 && b < 70) return 'rojo';        // Muy alto (420.0-500.4)
+            if (r > 200 && g >= 85 && g < 175 && b < 90) return 'naranja';  // Alto (354.1-419.9)
+            if (r > 200 && g >= 175 && b < 130) return 'amarillo'; // Moderado (256.1-354.0)
+            return null;
+        }
+        // Capa Límite y Precipitación (sin cambios)
         if (r > 165 && g < 85 && b < 85 && r > g + 75) return 'rojo';
-        // Naranjo SAPIF saturado (DC Alto / CL 1000-1500m)
         if (r > 185 && g >= 80 && g <= 165 && b < 75 && r > g + 40) return 'naranja';
         if (r > 165 && g > 145 && b < 100) return 'amarillo';
         if (g > 95 && g > r + 18 && g > b + 18) return 'verde';
-        // Azul precipitación real (evita confundir bordes/mar celeste suave)
         if (b > 135 && b > r + 35 && g > 70 && r < 115) return (b > 160 && r < 65) ? 'azulIntenso' : 'azul';
         return null;
     }
-    function vacio() { return { rojo: 0, naranja: 0, amarillo: 0, verde: 0, azul: 0, azulIntenso: 0 }; }
-    function analizarPanel(x0f, x1f, yMinRef, yMaxRef) {
-        // Franja exacta de Chile continental dentro de cada panel SAPIF (evita océano y Argentina)
+    function vacio() { return { negro: 0, burdeo: 0, rojo: 0, naranja: 0, amarillo: 0, verde: 0, azul: 0, azulIntenso: 0 }; }
+    function analizarPanel(x0f, x1f, yMinRef, yMaxRef, modo) {
         const res = {}, px0 = Math.floor(w * (x0f + (x1f - x0f) * 0.20)), px1 = Math.floor(w * (x0f + (x1f - x0f) * 0.80));
         const yTop = (yMinRef !== null && yMaxRef !== null && (yMaxRef - yMinRef) > h * 0.20) ? yMinRef : Math.floor(h * 0.22);
         const yBot = (yMinRef !== null && yMaxRef !== null && (yMaxRef - yMinRef) > h * 0.20) ? yMaxRef : Math.floor(h * 0.94);
@@ -2584,7 +2591,7 @@ JS_PIXEL_ANALYZER = """async (imgDataUrl) => {
             for (let y = ry0; y < ry1; y += 2) {
                 const pts = [];
                 for (let x = px0; x < px1; x += 2) {
-                    const idx = (y * w + x) * 4, tipo = clasificarPixel(data[idx], data[idx + 1], data[idx + 2]);
+                    const idx = (y * w + x) * 4, tipo = clasificarPixel(data[idx], data[idx + 1], data[idx + 2], modo);
                     if (tipo) { pts.push({ x, tipo }); total[tipo]++; if (tipo === 'azulIntenso') total.azul++; }
                 }
                 if (pts.length >= 4) {
@@ -2600,7 +2607,6 @@ JS_PIXEL_ANALYZER = """async (imgDataUrl) => {
         }
         return res;
     }
-    // Detectar el alto real del polígono de Chile usando el panel de DC (y excluir leyenda superior < 0.20*h)
     function detectarRangoY(x0f, x1f) {
         const px0 = Math.floor(w * (x0f + (x1f - x0f) * 0.20)), px1 = Math.floor(w * (x0f + (x1f - x0f) * 0.80));
         let yMin = null, yMax = null;
@@ -2608,7 +2614,7 @@ JS_PIXEL_ANALYZER = """async (imgDataUrl) => {
             let hits = 0;
             for (let x = px0; x < px1; x += 3) {
                 const idx = (y * w + x) * 4;
-                if (clasificarPixel(data[idx], data[idx + 1], data[idx + 2])) hits++;
+                if (clasificarPixel(data[idx], data[idx + 1], data[idx + 2], 'DC')) hits++;
             }
             if (hits >= 4) {
                 if (yMin === null) yMin = y;
@@ -2619,9 +2625,9 @@ JS_PIXEL_ANALYZER = """async (imgDataUrl) => {
     }
     const [yMinDC, yMaxDC] = detectarRangoY(0.0, 0.333);
     return {
-        dc: analizarPanel(0.0, 0.333, yMinDC, yMaxDC),
-        capa_limite: analizarPanel(0.333, 0.666, yMinDC, yMaxDC),
-        precipitacion: analizarPanel(0.666, 1.0, yMinDC, yMaxDC)
+        dc: analizarPanel(0.0, 0.333, yMinDC, yMaxDC, 'DC'),
+        capa_limite: analizarPanel(0.333, 0.666, yMinDC, yMaxDC, 'CL'),
+        precipitacion: analizarPanel(0.666, 1.0, yMinDC, yMaxDC, 'PP')
     };
 }"""
 
@@ -2698,14 +2704,19 @@ def construir_interpretacion_sapif(dc_panel, cl_por_hora, pp_panel, contexto_fec
 
     # --- 1. DROUGHT CODE (color dominante real por macrozona · Norte baja relevancia) ---
     def _estado_dc_macro(p_m):
+        ng = p_m.get("negro", 0)
+        bd = p_m.get("burdeo", 0)
         rj = p_m.get("rojo", 0)
         nj = p_m.get("naranja", 0)
         am = p_m.get("amarillo", 0)
         vd = p_m.get("verde", 0)
-        tot = rj + nj + am + vd
+        tot = ng + bd + rj + nj + am + vd
         if tot < 20:
             return "Sin cobertura", "ok", "Sin datos suficientes en el recorte del mapa."
-        # Exigir presencia real (>= 18% del área de tierra coloreada y >= 25 px) para marcar rojo/naranjo
+        if ng >= 15 and (ng / tot) >= 0.12:
+            return "Muy Extremo (negro)", "warn", "Sequedad crítica extrema en combustible grueso; máxima intensidad."
+        if bd >= 20 and (bd / tot) >= 0.15:
+            return "Extremo (burdeo)", "warn", "Combustible grueso en condición extrema; liquidación muy lenta."
         if rj >= 25 and (rj / tot) >= 0.18:
             fj = compactar_fajas(fajas_dominantes(p_m, ["rojo"], 6))
             return "Muy Alto (rojo)", "warn", (f"Fajas: {fj}. " if fj else "") + "Combustible grueso muy seco; mayor energía y liquidación lenta."
@@ -2714,7 +2725,7 @@ def construir_interpretacion_sapif(dc_panel, cl_por_hora, pp_panel, contexto_fec
             return "Alto (naranjo)", "mod", (f"Fajas: {fj}. " if fj else "") + "Sequedad acumulada alta en combustible grueso."
         if am >= 25 and (am / tot) >= 0.20:
             return "Moderado (amarillo)", "mod", "Sequedad moderada; vigilar evolución en tardes secas."
-        return "Bajo (verde)", "ok", "Combustible grueso sin estrés crítico hoy en este mapa."
+        return "Bajo (celeste/verde)", "ok", "Combustible grueso sin estrés crítico hoy en este mapa."
 
     # Lista de regiones exactas identificadas en el Paso 02 (desde Coquimbo al sur, sin Norte Grande ni Atacama)
     regiones_sur_p2 = []
@@ -2784,24 +2795,23 @@ def construir_interpretacion_sapif(dc_panel, cl_por_hora, pp_panel, contexto_fec
         if h15_n >= 2 or h21_n >= 2:
             hay_cl_alta = True
 
-        # Cuadro 2 enfocado EXCLUSIVAMENTE en dinámica diaria de Capa Límite (sin duplicar vientos del Paso 03)
+        horas_altas = []
+        if h09_n >= 3:
+            horas_altas.append("09:00")
         if h15_n >= 3:
-            cl_badge, cl_niv = ">1.500 m (Alta)", "warn"
-            impacto = "Mezcla vertical profunda en la tarde: favorece columnas convectivas, ventilación del humo y desarrollo vertical del incendio."
-        elif h15_n == 2:
+            horas_altas.append("15:00")
+        if h21_n >= 3:
+            horas_altas.append("21:00")
+
+        max_n = max(h09_n, h15_n, h21_n)
+        if horas_altas:
+            cl_badge, cl_niv = f">1.500 m (Alta · {' y '.join(horas_altas)} hrs)", "warn"
+        elif max_n == 2:
             cl_badge, cl_niv = "1.000–1.500 m", "mod"
-            impacto = "Capa límite moderada a alta en la tarde: facilita el desarrollo de columna y mayor turbulencia térmica local."
-        elif h15_n == 1:
+        elif max_n == 1:
             cl_badge, cl_niv = "500–1.000 m", "mod"
-            impacto = "Capa límite moderada: mezcla vertical acotada; el comportamiento depende sobre todo de topografía y combustible."
         else:
             cl_badge, cl_niv = "<500 m (Baja)", "ok"
-            impacto = "Atmósfera más contenida y baja mezcla vertical durante la tarde."
-
-        if h21_n >= 2:
-            impacto += " Hacia las 21:00 se mantiene alta, retrasando la calma nocturna."
-        elif h09_n == 0 and h15_n >= 1 and h21_n == 0:
-            impacto += " Estable en la mañana y desciende hacia la noche."
 
         def _fmt_m(lbl):
             return lbl if (lbl in ("s/d",) or lbl.endswith(" m")) else f"{lbl} m"
@@ -2810,10 +2820,11 @@ def construir_interpretacion_sapif(dc_panel, cl_por_hora, pp_panel, contexto_fec
             if n == 2: return "mezcla moderada–alta y turbulencia térmica." if not es_noche else "sigue alta; retrasa calma nocturna."
             if n == 1: return "mezcla vertical acotada." if not es_noche else "desciende hacia la noche."
             return "baja y contenida." if not es_noche else "estabilidad nocturna."
+
         impacto = (
-            f"09:00 hrs: {_fmt_m(h09_lbl)} ({_efecto(h09_n)})\n"
-            f"15:00 hrs: {_fmt_m(h15_lbl)} ({_efecto(h15_n)})\n"
-            f"21:00 hrs: {_fmt_m(h21_lbl)} ({_efecto(h21_n, es_noche=True)})"
+            f"• 09:00 hrs: {_fmt_m(h09_lbl)} ({_efecto(h09_n)})\n"
+            f"• 15:00 hrs: {_fmt_m(h15_lbl)} ({_efecto(h15_n)})\n"
+            f"• 21:00 hrs: {_fmt_m(h21_lbl)} ({_efecto(h21_n, es_noche=True)})"
         )
         items_cl_cards.append({
             "sector": r_lbl,
@@ -4658,7 +4669,7 @@ REPORTE_ARCHIVO_HTML = r"""
                                     </div>
                                     <div style="font-size:0.73rem; color:#111; font-weight:700; margin-bottom:2px;">Altura de Capa Límite: {{ c.evol }}</div>
                                     <div style="font-size:0.72rem; color:#333; margin-bottom:3px;">{{ c.v_linea }}</div>
-                                    <div style="font-size:0.73rem; color:#1a1a1a; line-height:1.35;">↳ {{ c.impacto }}</div>
+                                    <div style="font-size:0.73rem; color:#1a1a1a; line-height:1.45; white-space:pre-line;">{{ c.impacto }}</div>
                                 </div>
                                 {% endfor %}
                             </div>
@@ -5768,3 +5779,4 @@ if __name__ == "__main__":
     print(" 👉 http://localhost:8899")
     print("==========================================================")
     app.run(host="0.0.0.0", port=8899, debug=False, threaded=True)
+    
