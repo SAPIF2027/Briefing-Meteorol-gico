@@ -19,6 +19,7 @@ from briefing_server import (
     analizar_boton_rojo_conaf,
     analizar_dinamica_vientos_chile,
     analizar_mapas_sapif,
+    construir_bloques_sidco_mejorados,
     get_gdrive_service,
     obtener_o_crear_carpeta_fecha_drive,
     subir_contenido_drive_temporal,
@@ -180,15 +181,19 @@ def main():
     if SIDCO_EXTRACTOR_AVAILABLE and os.path.exists("sidco_credenciales.json"):
         try:
             res_sidco = sincronizar_sidco_semana()
+            bloques_orig = []
             if isinstance(res_sidco, dict):
                 incendios_lista = res_sidco.get("eventos") or []
-                bloques_sidco = res_sidco.get("bloques_resumen") or []
+                bloques_orig = res_sidco.get("bloques_resumen") or []
                 resumen_sidco_texto = res_sidco.get("resumen_ejecutivo") or ""
             elif isinstance(res_sidco, (list, tuple)) and len(res_sidco) >= 2:
                 incendios_lista = res_sidco[0] or []
-                bloques_sidco = res_sidco[1] or []
-            if not bloques_sidco and incendios_lista:
-                resumen_sidco_texto, bloques_sidco = generar_resumen_estructurado_sidco(incendios_lista)
+                bloques_orig = res_sidco[1] or []
+                if len(res_sidco) >= 3:
+                    resumen_sidco_texto = res_sidco[2] or ""
+            if not bloques_orig and incendios_lista:
+                bloques_orig, resumen_sidco_texto = generar_resumen_estructurado_sidco(incendios_lista)
+            bloques_sidco = construir_bloques_sidco_mejorados(incendios_lista, bloques_orig, semana_iso=semana)
         except Exception as e:
             print("Aviso SIDCO:", e)
     else:
